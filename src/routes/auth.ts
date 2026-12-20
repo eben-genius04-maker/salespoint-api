@@ -11,6 +11,7 @@ import { authenticate } from "../middleware/auth";
 import { seedDefaultChartOfAccounts } from "../services/seedAccounts";
 import { effectivePermissions } from "../services/permissions";
 import { sendPasswordResetEmail } from "../services/email";
+import { isBootstrapAdmin } from "../services/businessStatus";
 
 const router = Router();
 
@@ -80,7 +81,7 @@ router.post("/register-business", async (req, res) => {
 
   const result = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
     const business = await tx.business.create({
-      data: { name: businessName, businessType, currency, restaurantModeEnabled: isRestaurantType(businessType) },
+      data: { name: businessName, businessType, currency, restaurantModeEnabled: isRestaurantType(businessType), status: "PENDING" },
     });
 
     const owner = await tx.user.create({
@@ -114,7 +115,7 @@ router.post("/register-business", async (req, res) => {
   const refreshToken = refreshTokenFor(result.owner);
 
   return res.status(201).json({
-    business: { id: result.business.id, name: result.business.name },
+    business: { id: result.business.id, name: result.business.name, status: result.business.status },
     user: { id: result.owner.id, name: result.owner.name, email: result.owner.email, role: result.owner.role },
     accessToken,
     refreshToken,
@@ -147,8 +148,15 @@ router.post("/login", async (req, res) => {
     return res.status(401).json({ error: "Invalid email or password" });
   }
 
+  // The first platform admin comes from the ADMIN_EMAILS server setting.
+  if (isBootstrapAdmin(user.email) && !user.isPlatformAdmin) {
+    await prisma.user.update({ where: { id: user.id }, data: { isPlatformAdmin: true } });
+    user.isPlatformAdmin = true;
+  }
+
   const accessToken = accessTokenFor(user);
   const refreshToken = refreshTokenFor(user);
+  const biz = await prisma.business.findUnique({ where: { id: effectiveBusinessId(user) }, select: { status: true, statusReason: true } });
 
   await recordAudit({
     businessId: user.businessId,
@@ -159,7 +167,9 @@ router.post("/login", async (req, res) => {
   });
 
   return res.json({
-    user: { id: user.id, name: user.name, email: user.email, role: user.role, businessId: effectiveBusinessId(user) },
+    user: { id: user.id, name: user.name, email: user.email, role: user.role, businessId: effectiveBusinessId(user), isPlatformAdmin: user.isPlatformAdmin },
+    businessStatus: biz?.status ?? "ACTIVE",
+    statusReason: biz?.statusReason ?? null,
     accessToken,
     refreshToken,
   });

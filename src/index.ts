@@ -33,6 +33,8 @@ import stockCountRoutes from "./routes/stockCounts";
 import stockVarianceRoutes from "./routes/stockVariance";
 import { authenticate } from "./middleware/auth";
 import groupRoutes from "./routes/groups";
+import adminRoutes from "./routes/admin";
+import { enforceBusinessStatus } from "./middleware/businessStatus";
 import stockDeductionRoutes from "./routes/stockDeductions";
 import { requireOpenDay } from "./middleware/requireOpenDay";
 import { requireOpenShift } from "./middleware/requireOpenShift";
@@ -116,6 +118,9 @@ app.use(express.json({ limit: "1mb" }));
 
 app.get("/health", (_req, res) => res.json({ status: "ok" }));
 
+// Pending / suspended businesses: blocked (pending) or read-only (suspended). See services/businessStatus.ts.
+app.use(enforceBusinessStatus);
+
 app.use("/auth/login", authLimiter);
 app.use("/auth/register-business", authLimiter);
 app.use("/auth/refresh", authLimiter);
@@ -140,6 +145,7 @@ app.post("/orders/:id/checkout", authenticate, requireOpenShift);
 app.use("/auth/pin-login", pinAuthRoutes);
 
 app.use("/auth", authRoutes);
+app.use("/admin", adminRoutes);
 app.use("/groups", groupRoutes);
 app.use("/business", businessRoutes);
 app.use("/staff", userRoutes);

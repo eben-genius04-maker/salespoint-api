@@ -44,6 +44,17 @@ function toBusinessResponse<T extends { paystackConfiguredAt: Date | null }>(bus
   return { ...business, paystackConfigured: business.paystackConfiguredAt !== null };
 }
 
+// ---- GET /business/status ---- always allowed, even while pending or suspended,
+// so the web app can show the owner why they cannot work.
+router.get("/status", async (req, res) => {
+  const b = await prisma.business.findUnique({
+    where: { id: req.auth!.businessId },
+    select: { status: true, statusReason: true, plan: true, paidUntil: true },
+  });
+  if (!b) return res.status(404).json({ error: "Business not found" });
+  res.json({ status: b.status, reason: b.statusReason, plan: b.plan, paidUntil: b.paidUntil });
+});
+
 // ---- GET /business ---- current user's own business only
 router.get("/", async (req, res) => {
   const business = await prisma.business.findUnique({

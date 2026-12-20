@@ -41,7 +41,7 @@ router.post("/", async (req, res) => {
   const { businessCode, staffNumber, pin } = parsed.data;
 
   const business = await prisma.business.findFirst({
-    where: { shortCode: normaliseBusinessCode(businessCode), isActive: true },
+    where: { shortCode: normaliseBusinessCode(businessCode), isActive: true, status: { not: "PENDING" } },
     select: { id: true },
   });
   const user = business

@@ -13,6 +13,15 @@ enum BranchType {
   PRODUCTION
 }
 
+// Platform-level state of a client business, controlled only by platform admins.
+// PENDING = registered, waiting for approval (nothing works yet).
+// ACTIVE = normal. SUSPENDED = read-only (e.g. unpaid subscription); nothing is deleted.
+enum BusinessStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
 enum Role {
   OWNER
   MANAGER
@@ -118,6 +127,15 @@ model Business {
   currency     String   @default("GHS")
   businessType String   @default("general") // e.g. provision_store, restaurant, electronics
   isActive     Boolean  @default(true)
+  // Platform admin controls (see src/routes/admin.ts). Existing businesses default to ACTIVE;
+  // newly registered ones are created PENDING until a platform admin approves them.
+  status         BusinessStatus @default(ACTIVE)
+  statusReason   String?
+  statusChangedAt DateTime?
+  approvedAt     DateTime?
+  plan           String?    // MONTHLY | SIX_MONTHS | YEARLY | TWO_YEARS
+  paidUntil      DateTime?
+  adminNotes     String?
   receiptCounter Int    @default(0) // incremented atomically per sale to generate receipt numbers
   productionCounter Int @default(0) // incremented atomically per stock journal entry (PJ-0001)
   groupId String? // set when this business is one branch of a group (chain)
@@ -196,6 +214,7 @@ model User {
   passwordHash String
   role         Role
   isActive     Boolean  @default(true)
+  isPlatformAdmin Boolean @default(false) // may use /admin (approve/suspend businesses)
 
   // Per-user deviations from the role's default permissions (see src/services/permissions.ts).
   extraPermissions   String[] @default([])
